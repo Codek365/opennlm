@@ -153,20 +153,34 @@
     $('queueSelectedTabsBtn').addEventListener('click', async () => {
       const checkedIds = Array.from(document.querySelectorAll('#openTabsList input:checked')).map((c) => Number(c.value));
       if (!checkedIds.length) return showToast('Select at least 1 tab', true);
+
+      const includesOtherTabs = checkedIds.some((id) => !activeTab || id !== activeTab.id);
+      if (includesOtherTabs && chrome.permissions && chrome.permissions.request) {
+        try {
+          await new Promise((resolve) => {
+            chrome.permissions.request({ origins: ['https://*/*', 'http://*/*'] }, () => resolve());
+          });
+        } catch {}
+      }
+
       let next = state;
-      let added = 0;
+      let fullClips = 0;
+      let urlStubs = 0;
       for (const tid of checkedIds) {
         const tabObj = openHttpTabs.find((t) => t.id === tid);
         const doc = await extractFromTab(tid);
         if (doc) {
           next = Core.addToQueue(next, doc);
-          added++;
+          fullClips++;
         } else if (tabObj) {
           next = Core.addToQueue(next, { title: tabObj.title, url: tabObj.url, kind: 'url', markdown: `Source: ${tabObj.url}`, tokens: 10 });
-          added++;
+          urlStubs++;
         }
       }
-      saveState(next, `Queued ${added} tab(s)`);
+      const summary = urlStubs > 0
+        ? `Queued ${fullClips} full clip(s), ${urlStubs} URL-only`
+        : `Queued ${fullClips} full clip(s)`;
+      saveState(next, summary);
     });
 
     $('downloadMergedMdBtn').addEventListener('click', () => {
@@ -179,7 +193,9 @@
     $('copyUrlsBtn').addEventListener('click', () => {
       const urls = state.queue.map((q) => q.url).filter(Boolean).join('\n');
       if (!urls) return showToast('No URLs in queue', true);
-      navigator.clipboard.writeText(urls).then(() => showToast('Copied all URLs'));
+      navigator.clipboard.writeText(urls)
+        .then(() => showToast('Copied all URLs'))
+        .catch(() => showToast('Clipboard write blocked by browser', true));
     });
 
     $('openNotebookLmBtn').addEventListener('click', () => {

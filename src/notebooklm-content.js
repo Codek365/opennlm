@@ -164,7 +164,7 @@
       left.style.flex = '1';
       const dot = document.createElement('span');
       dot.className = 'opennlm-dot';
-      dot.style.background = f.color || '#6366f1';
+      dot.style.backgroundColor = /^#[0-9a-fA-F]{6}$/.test(f.color || '') ? f.color : '#6366f1';
       left.appendChild(dot);
       left.appendChild(document.createTextNode(f.name));
       left.addEventListener('click', () => {
@@ -427,8 +427,14 @@
     }
   });
 
+  let filterScheduled = false;
   const observer = new MutationObserver(() => {
-    applyFolderFilterToPage();
+    if (filterScheduled) return;
+    filterScheduled = true;
+    requestAnimationFrame(() => {
+      filterScheduled = false;
+      applyFolderFilterToPage();
+    });
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });
 

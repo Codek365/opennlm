@@ -6,6 +6,7 @@
   "description": "100% free open-source, zero-login toolkit for NotebookLM: local folders, clean web & YouTube clipper, merged Markdown, and prompts.",
   "permissions": ["storage", "activeTab", "scripting", "tabs"],
   "host_permissions": ["https://notebooklm.google.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

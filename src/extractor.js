@@ -138,16 +138,36 @@
     return childBlocks;
   }
 
+  function sanitizeHttpUrl(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+      const parsed = new URL(String(rawUrl).trim());
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.href.replace(/[)\s<>]/g, encodeURI);
+      }
+    } catch {}
+    return '';
+  }
+
   function extractYouTubeInfo(doc, url) {
-    const titleEl = doc.querySelector('h1.ytd-watch-metadata, h1 yt-formatted-string, meta[property="og:title"]');
+    const titleEl =
+      doc.querySelector('h1.ytd-watch-metadata') ||
+      doc.querySelector('h1 yt-formatted-string') ||
+      doc.querySelector('meta[property="og:title"]');
     const title = titleEl
       ? (titleEl.getAttribute && titleEl.getAttribute('content') ? titleEl.getAttribute('content') : cleanText(titleEl.textContent))
       : cleanText(doc.title || 'YouTube Video');
-    const channelEl = doc.querySelector('#channel-name a, ytd-channel-name a, link[itemprop="name"]');
+    const channelEl =
+      doc.querySelector('#channel-name a') ||
+      doc.querySelector('ytd-channel-name a') ||
+      doc.querySelector('link[itemprop="name"]');
     const channel = channelEl
       ? (channelEl.getAttribute && channelEl.getAttribute('content') ? channelEl.getAttribute('content') : cleanText(channelEl.textContent))
       : '';
-    const descEl = doc.querySelector('#description-inline-expander, #description, meta[name="description"]');
+    const descEl =
+      doc.querySelector('#description-inline-expander') ||
+      doc.querySelector('#description') ||
+      doc.querySelector('meta[name="description"]');
     const description = descEl
       ? (descEl.getAttribute && descEl.getAttribute('content') ? descEl.getAttribute('content') : cleanText(descEl.textContent))
       : '';
@@ -159,19 +179,19 @@
       return ts && txt ? `[${ts}] ${txt}` : txt;
     }).filter(Boolean);
 
+    const safeUrl = sanitizeHttpUrl(url);
     const parts = [
       `# ${title}`,
-      '',
-      `- **Source URL:** ${url || ''}`,
+      safeUrl ? `\n- **Source URL:** ${safeUrl}` : '',
       channel ? `- **Channel:** ${channel}` : '',
       description ? `\n## Description\n${description}\n` : '',
       transcriptLines.length ? `## Transcript\n${transcriptLines.join('\n')}\n` : '\n> Tip: Paste the YouTube URL directly into NotebookLM for full audio/caption indexing.\n'
-    ].filter((l) => l !== '');
+    ].filter(Boolean);
 
     const markdown = parts.join('\n').replace(/\n{3,}/g, '\n\n').trim();
     return {
       title,
-      url: url || '',
+      url: safeUrl,
       kind: 'youtube',
       markdown,
       tokens: estimateTokens(markdown)
@@ -226,10 +246,15 @@
     const list = Array.isArray(items) ? items : [];
     const heading = `# ${packetTitle || 'OpenNLM Merged Research Packet'}`;
     const meta = `Generated: ${new Date().toISOString().slice(0, 10)} • Sources: ${list.length}`;
-    const toc = list.map((it, i) => `${i + 1}. [${it.title || it.url || 'Source'}](${it.url || '#'})`).join('\n');
+    const toc = list.map((it, i) => {
+      const safeUrl = sanitizeHttpUrl(it.url);
+      const label = cleanText(it.title || safeUrl || 'Source').replace(/[\[\]]/g, '');
+      return safeUrl ? `${i + 1}. [${label}](${safeUrl})` : `${i + 1}. ${label}`;
+    }).join('\n');
     const sections = list.map((it, i) => {
-      const content = it.markdown || `Source URL: ${it.url || ''}`;
-      return `---\n\n## [Source ${i + 1}] ${it.title || it.url || 'Untitled'}\n${it.url ? `URL: ${it.url}\n\n` : ''}${content}`;
+      const safeUrl = sanitizeHttpUrl(it.url);
+      const content = it.markdown || (safeUrl ? `Source URL: ${safeUrl}` : '');
+      return `---\n\n## [Source ${i + 1}] ${cleanText(it.title || safeUrl || 'Untitled')}\n${safeUrl ? `URL: ${safeUrl}\n\n` : ''}${content}`;
     }).join('\n\n');
 
     return [heading, meta, '## Table of Contents', toc, sections].filter(Boolean).join('\n\n');

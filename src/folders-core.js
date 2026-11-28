@@ -42,12 +42,24 @@
     };
   }
 
+  function sanitizeHexColor(color) {
+    return typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color.trim())
+      ? color.trim()
+      : '#6366f1';
+  }
+
   function normalizeState(raw) {
     const base = createEmptyState();
     if (!raw || typeof raw !== 'object') return base;
+    const rawFolders = Array.isArray(raw.folders) ? raw.folders : base.folders;
     return {
       version: 1,
-      folders: Array.isArray(raw.folders) ? raw.folders : base.folders,
+      folders: rawFolders.map((f) => ({
+        id: String(f.id || makeId('fld')),
+        name: String(f.name || 'Folder').trim() || 'Folder',
+        color: sanitizeHexColor(f.color),
+        parentId: f.parentId || null
+      })),
       assignments: raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {},
       queue: Array.isArray(raw.queue) ? raw.queue : [],
       prompts: Array.isArray(raw.prompts) && raw.prompts.length ? raw.prompts : base.prompts
@@ -65,7 +77,7 @@
     next.folders = next.folders.concat([{
       id: makeId('fld'),
       name: clean,
-      color: color || '#6366f1',
+      color: sanitizeHexColor(color),
       parentId: parentId || null
     }]);
     return next;
